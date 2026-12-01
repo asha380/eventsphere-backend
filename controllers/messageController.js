@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const Message = require('../models/Message');
 const User = require('../models/User');
-const { rejectMissing, sendError } = require('../utils/validate');
+const { escapeRegex, rejectMissing, sendError } = require('../utils/validate');
 
 // What we show about the other person in the inbox
 const CONTACT_FIELDS = 'name role companyName logoUrl';
@@ -118,4 +118,30 @@ const getConversation = async (req, res) => {
   }
 };
 
-module.exports = { sendMessage, getThreads, getConversation };
+// People I can start a chat with (same rule as sending), searched by name or company
+// Route: GET /api/messages/contacts?q=
+const getContacts = async (req, res) => {
+  try {
+    const filter = { _id: { $ne: req.user._id }, isActive: true };
+
+    // An exhibitor can message anyone; everyone else only exhibitors
+    if (req.user.role !== 'exhibitor') filter.role = 'exhibitor';
+
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    if (q) {
+      const match = { $regex: escapeRegex(q), $options: 'i' };
+      filter.$or = [{ name: match }, { companyName: match }];
+    }
+
+    const contacts = await User.find(filter)
+      .select(CONTACT_FIELDS)
+      .sort({ role: 1, companyName: 1, name: 1 })
+      .limit(20);
+
+    res.json(contacts);
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
+module.exports = { sendMessage, getThreads, getConversation, getContacts };

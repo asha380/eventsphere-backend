@@ -140,3 +140,44 @@ describe('GET /api/messages/with/:userId', () => {
     expect(b.status).toBe(400);
   });
 });
+
+describe('GET /api/messages/contacts', () => {
+  const contacts = (who, q = '') =>
+    request(app).get(`/api/messages/contacts${q ? `?q=${encodeURIComponent(q)}` : ''}`).set(who.auth);
+
+  test('attendee and admin see only exhibitors (not themselves, not suspended)', async () => {
+    await makeUser('exhibitor', { companyName: 'Hidden', isActive: false });
+
+    for (const who of [attendee, admin]) {
+      const res = await contacts(who);
+      expect(res.status).toBe(200);
+      expect(res.body.map((u) => u.companyName).sort()).toEqual(['FreshBite', 'GreenTech']);
+      expect(res.body[0].email).toBeUndefined();
+      expect(res.body[0].password).toBeUndefined();
+    }
+  });
+
+  test('exhibitor sees every role except themselves', async () => {
+    const res = await contacts(exhibitor);
+    const ids = res.body.map((u) => u._id);
+    expect(ids).toHaveLength(4);
+    expect(ids).not.toContain(String(exhibitor.user._id));
+    expect(res.body.map((u) => u.role).sort()).toEqual(['admin', 'attendee', 'attendee', 'exhibitor']);
+  });
+
+  test('search by company or name, regex characters are safe', async () => {
+    const byCompany = await contacts(attendee, 'fresh');
+    const byName = await contacts(exhibitor, 'admin');
+    const weird = await contacts(attendee, '.*(');
+
+    expect(byCompany.body.map((u) => u.companyName)).toEqual(['FreshBite']);
+    expect(byName.body.map((u) => u.role)).toEqual(['admin']);
+    expect(weird.status).toBe(200);
+    expect(weird.body).toEqual([]);
+  });
+
+  test('no token → 401', async () => {
+    const res = await request(app).get('/api/messages/contacts');
+    expect(res.status).toBe(401);
+  });
+});
