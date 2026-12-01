@@ -34,7 +34,8 @@ exports.registerUser = async (req, res) => {
             role,
             interests,
             companyName,
-            companyCategory
+            companyCategory,
+            consent
         } = req.body;
 
         if (rejectMissing(res, req.body, ['name', 'email', 'password'])) return;
@@ -60,6 +61,13 @@ exports.registerUser = async (req, res) => {
             });
         }
 
+        // Privacy consent (GDPR): must be exactly true, not "yes" or 1
+        if (consent !== true) {
+            return res.status(400).json({
+                message: 'You must accept the Privacy Policy'
+            });
+        }
+
         // Check if email is already registered
         const existingUser = await User.findOne({ email: email.trim().toLowerCase() });
 
@@ -81,7 +89,8 @@ exports.registerUser = async (req, res) => {
             interests: interests || [],
             companyName: companyName || '',
             companyCategory: companyCategory || '',
-            isApproved
+            isApproved,
+            consentAt: new Date() // server time, not sent by the client
         });
 
         // Send user details and login token

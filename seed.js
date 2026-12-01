@@ -47,6 +47,7 @@ const seed = async () => {
     name: 'Demo Admin',
     email: `admin${DEMO_DOMAIN}`,
     password,
+    consentAt: new Date(),
     role: 'admin',
   });
 
@@ -54,6 +55,7 @@ const seed = async () => {
     name: 'Sara Khan',
     email: `exhibitor1${DEMO_DOMAIN}`,
     password,
+    consentAt: new Date(),
     role: 'exhibitor',
     companyName: 'GreenTech Solutions',
     companyCategory: 'Technology',
@@ -65,6 +67,7 @@ const seed = async () => {
     name: 'Ali Raza',
     email: `exhibitor2${DEMO_DOMAIN}`,
     password,
+    consentAt: new Date(),
     role: 'exhibitor',
     companyName: 'FreshBite Foods',
     companyCategory: 'Food & Beverage',
@@ -75,6 +78,7 @@ const seed = async () => {
     name: 'Ayesha Malik',
     email: `attendee${DEMO_DOMAIN}`,
     password,
+    consentAt: new Date(),
     role: 'attendee',
     interests: ['Technology', 'AI'],
   });

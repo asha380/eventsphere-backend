@@ -128,6 +128,11 @@ const userSchema = new mongoose.Schema({
     isActive: {
         type: Boolean,
         default: true
+    },
+
+    // When the user accepted the Privacy Policy (set by the server on register)
+    consentAt: {
+        type: Date
     }
 
 }, { timestamps: true });

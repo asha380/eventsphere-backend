@@ -8,7 +8,7 @@ afterAll(stopDB);
 beforeEach(clearDB);
 
 const newUser = (extra = {}) => ({
-  name: 'Ali', email: 'ali@test.com', password: 'password123', ...extra,
+  name: 'Ali', email: 'ali@test.com', password: 'password123', consent: true, ...extra,
 });
 
 describe('POST /api/auth/register', () => {
