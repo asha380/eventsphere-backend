@@ -108,4 +108,20 @@ describe('Admin list + reply', () => {
       .patch(`/api/feedback/${fb.body.feedback._id}/reply`).set(admin.auth).send({ adminReply: '' });
     expect(res.status).toBe(400);
   });
+
+  test('reply over 2000 characters → 400 (T18)', async () => {
+    const fb = await send(attendee, { rating: 3, comment: 'A' });
+    const res = await request(app)
+      .patch(`/api/feedback/${fb.body.feedback._id}/reply`).set(admin.auth).send({ adminReply: 'x'.repeat(2001) });
+    expect(res.status).toBe(400);
+  });
+
+  test('admin can change a reply later (T18)', async () => {
+    const fb = await send(attendee, { rating: 3, comment: 'A' });
+    const url = `/api/feedback/${fb.body.feedback._id}/reply`;
+    await request(app).patch(url).set(admin.auth).send({ adminReply: 'First' });
+    const res = await request(app).patch(url).set(admin.auth).send({ adminReply: 'Second' });
+    expect(res.status).toBe(200);
+    expect(res.body.feedback.adminReply).toBe('Second');
+  });
 });

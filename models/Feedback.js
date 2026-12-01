@@ -49,6 +49,7 @@ const feedbackSchema = new mongoose.Schema(
       type: String,
       default: '',
       trim: true,
+      maxlength: [2000, 'Reply can be at most 2000 characters'],
     },
   },
   {
