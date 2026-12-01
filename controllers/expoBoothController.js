@@ -517,12 +517,25 @@ const searchExhibitors = async (req, res) => {
             $options: 'i',
           },
         },
+        // products is a list of strings; $regex matches any item
+        { products: { $regex: escapeRegex(keyword), $options: 'i' } },
       ];
     }
 
-    const exhibitors = await User.find(query).select(PUBLIC_EXHIBITOR_FIELDS);
+    const exhibitors = await User.find(query).select(PUBLIC_EXHIBITOR_FIELDS).sort({ companyName: 1 }).lean();
 
-    res.json(exhibitors);
+    // Add each exhibitor's booked booths (where to find them), in one query
+    const booths = await Booth.find({ exhibitor: { $in: exhibitors.map((e) => e._id) }, status: 'booked' })
+      .select('boothNumber floorSection exhibitor expo')
+      .populate('expo', 'title startDate endDate')
+      .lean();
+
+    res.json(exhibitors.map((exhibitor) => ({
+      ...exhibitor,
+      booths: booths
+        .filter((b) => b.exhibitor.equals(exhibitor._id) && b.expo)
+        .map(({ exhibitor: _owner, ...booth }) => booth),
+    })));
   } catch (error) {
     sendError(res, error);
   }
