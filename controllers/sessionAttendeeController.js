@@ -1,7 +1,7 @@
 
 const Session = require('../models/Session');
 const Expo = require('../models/Expo');
-const { escapeRegex, rejectMissing, sendError } = require('../utils/validate');
+const { escapeRegex, rejectMissing, sendError, checkSessionTimes } = require('../utils/validate');
 
 // Fields an admin may set on a session (the client can't set registeredAttendees)
 const SESSION_FIELDS = [
@@ -16,6 +16,12 @@ const createSession = async (req, res) => {
 
     const data = {};
     SESSION_FIELDS.forEach((field) => { data[field] = req.body[field]; });
+
+    // The expo must exist, and the session must fit inside its dates
+    const expo = await Expo.findById(data.expo);
+    if (!expo) return res.status(404).json({ message: 'Expo not found' });
+    const timeError = checkSessionTimes(data, expo);
+    if (timeError) return res.status(400).json({ message: timeError });
 
     const session = await Session.create(data);
 
@@ -37,6 +43,12 @@ const updateSession = async (req, res) => {
     SESSION_FIELDS.forEach((field) => {
       if (req.body[field] !== undefined) session[field] = req.body[field];
     });
+
+    // Check the merged session (old values + changed fields)
+    const expo = await Expo.findById(session.expo);
+    if (!expo) return res.status(404).json({ message: 'Expo not found' });
+    const timeError = checkSessionTimes(session, expo);
+    if (timeError) return res.status(400).json({ message: timeError });
 
     // save() runs the model's checks, so an empty field still gets a 400
     await session.save();
@@ -63,6 +75,12 @@ const deleteSession = async (req, res) => {
 };
 
 // Get all sessions with expo, topic, and title filters
+// Public session data: how many bookmarked it, not who (privacy)
+const toPublicSession = (session) => {
+  const { registeredAttendees = [], ...rest } = session.toObject ? session.toObject() : session;
+  return { ...rest, bookmarkCount: registeredAttendees.length };
+};
+
 const getSessions = async (req, res) => {
   try {
     const { expoId, topic, search } = req.query;
@@ -90,12 +108,10 @@ const getSessions = async (req, res) => {
       };
     }
 
-    const sessions = await Session.find(query).populate(
-      'expo',
-      'title location'
-    );
+    const sessions = await Session.find(query).populate('expo', 'title location').lean();
 
-    res.json(sessions);
+    // Send how many attendees bookmarked a session, not who they are (privacy)
+    res.json(sessions.map(toPublicSession));
   } catch (error) {
     sendError(res, error);
   }
@@ -135,6 +151,20 @@ const registerForExpo = async (req, res) => {
   }
 };
 
+// Expos the logged-in attendee registered for, soonest first
+// The attendee list is left out, so nobody sees other attendees' IDs.
+const getMyExpos = async (req, res) => {
+  try {
+    const expos = await Expo.find({ registeredAttendees: req.user._id })
+      .select('-registeredAttendees')
+      .sort({ startDate: 1 });
+
+    res.json(expos);
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
 // Add a session to the attendee's personal schedule
 const bookmarkSession = async (req, res) => {
   try {
@@ -161,7 +191,7 @@ const bookmarkSession = async (req, res) => {
 
     res.json({
       message: 'Session added to your personal schedule',
-      session,
+      session: toPublicSession(session),
     });
   } catch (error) {
     sendError(res, error);
@@ -184,7 +214,7 @@ const unbookmarkSession = async (req, res) => {
 
     res.json({
       message: 'Session removed from your personal schedule',
-      session,
+      session: toPublicSession(session),
     });
   } catch (error) {
     sendError(res, error);
@@ -211,8 +241,8 @@ const getMyScheduleAndRecommendations = async (req, res) => {
 
     res.json({
       digitalPassId: req.user.digitalPassId,
-      mySessions,
-      recommendedSessions,
+      mySessions: mySessions.map(toPublicSession),
+      recommendedSessions: recommendedSessions.map(toPublicSession),
     });
   } catch (error) {
     sendError(res, error);
@@ -226,6 +256,7 @@ module.exports = {
   deleteSession,
   getSessions,
   registerForExpo,
+  getMyExpos,
   bookmarkSession,
   unbookmarkSession,
   getMyScheduleAndRecommendations,

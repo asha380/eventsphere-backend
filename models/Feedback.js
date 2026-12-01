@@ -11,11 +11,21 @@ const feedbackSchema = new mongoose.Schema(
       required: [true, 'User reference is required'],
     },
 
-    // Expo related to this feedback
+    // Expo this feedback is about (optional: feedback can be about the site in general)
     expo: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Expo',
-      required: [true, 'Expo reference is required'],
+      default: null,
+    },
+
+    // A suggestion, or a problem the user wants fixed
+    type: {
+      type: String,
+      enum: {
+        values: ['suggestion', 'issue'],
+        message: 'Type must be suggestion or issue',
+      },
+      default: 'suggestion',
     },
 
     // Rating given by the user (1 to 5 stars)
@@ -31,6 +41,7 @@ const feedbackSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Feedback comment is required'],
       trim: true,
+      maxlength: [2000, 'Comment can be at most 2000 characters'],
     },
 
     // Reply provided by the admin

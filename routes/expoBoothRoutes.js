@@ -18,6 +18,7 @@ const {
   updateBoothDetails,
   getMyBooths,
   addBoothView,
+  getExhibitorById,
   searchExhibitors,
 } = require('../controllers/expoBoothController');
 
@@ -108,6 +109,9 @@ router.get(
   '/exhibitors/search',
   searchExhibitors
 );
+
+// Public profile of one exhibitor + booked booths. Must come after '/exhibitors/search'.
+router.get('/exhibitors/:id', getExhibitorById);
 
 
 // Export router

@@ -6,7 +6,9 @@ const router = express.Router();
 const {
     registerUser,
     loginUser,
-    getMe
+    getMe,
+    forgotPassword,
+    resetPassword
 } = require('../controllers/authController');
 
 // Import authentication middleware
@@ -21,6 +23,10 @@ router.post('/login', loginUser);
 
 // Get logged-in user details
 router.get('/me', protect, getMe);
+
+// Forgot password: email a reset link, then set a new password with it
+router.post('/forgot-password', forgotPassword);
+router.post('/reset-password/:token', resetPassword);
 
 
 // Export routes

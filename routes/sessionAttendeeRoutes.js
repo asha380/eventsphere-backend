@@ -9,6 +9,7 @@ const {
   deleteSession,
   getSessions,
   registerForExpo,
+  getMyExpos,
   bookmarkSession,
   unbookmarkSession,
   getMyScheduleAndRecommendations,
@@ -54,6 +55,9 @@ router.post(
   authorizeRoles('attendee'),
   registerForExpo
 );
+
+// Expos I registered for (my passes)
+router.get('/attendee/my-expos', protect, authorizeRoles('attendee'), getMyExpos);
 
 // Add a session to the attendee's personal schedule
 router.post(

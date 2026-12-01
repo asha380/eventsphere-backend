@@ -29,4 +29,46 @@ const sendError = (res, error) => {
   res.status(500).json({ message: 'Server error' });
 };
 
-module.exports = { escapeRegex, rejectMissing, sendError };
+// Same rule as the Register page: 8+ characters, 1 uppercase letter, 1 number.
+const isStrongPassword = (password) =>
+  typeof password === 'string' &&
+  password.length >= 8 &&
+  /[A-Z]/.test(password) &&
+  /\d/.test(password);
+
+// Expo dates are "YYYY-MM-DD" strings. Returns an error message, or null if OK.
+const checkDateRange = (startDate, endDate) => {
+  const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+  if (!isDate(startDate) || !isDate(endDate)) return 'Dates must look like YYYY-MM-DD';
+  if (endDate < startDate) return 'End date cannot be before start date';
+  return null;
+};
+
+// "14:30" or "2:30 PM" → minutes after midnight, or null if not a time
+const parseTime = (text) => {
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(String(text).trim());
+  if (!match) return null;
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const ampm = match[3]?.toUpperCase();
+  if (minutes > 59 || (ampm ? hours < 1 || hours > 12 : hours > 23)) return null;
+  if (ampm === 'PM' && hours < 12) hours += 12;
+  if (ampm === 'AM' && hours === 12) hours = 0;
+  return hours * 60 + minutes;
+};
+
+// Session must be on a day of its expo and end after it starts. Returns an error message or null.
+const checkSessionTimes = ({ date, startTime, endTime }, expo) => {
+  if (date < expo.startDate || date > expo.endDate) {
+    return `Session date must be between ${expo.startDate} and ${expo.endDate}`;
+  }
+  const start = parseTime(startTime);
+  const end = parseTime(endTime);
+  if (start === null || end === null) return 'Times must look like 14:30';
+  if (end <= start) return 'End time must be after start time';
+  return null;
+};
+
+module.exports = {
+  escapeRegex, rejectMissing, sendError, isStrongPassword, checkDateRange, checkSessionTimes,
+};

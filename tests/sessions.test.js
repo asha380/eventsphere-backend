@@ -74,7 +74,8 @@ describe('Bookmark / un-bookmark', () => {
     const remove = await request(app)
       .delete(`/api/attendee/bookmark-session/${session._id}`).set(attendee.auth);
     expect(remove.status).toBe(200);
-    expect(remove.body.session.registeredAttendees).toEqual([]);
+    expect(remove.body.session.bookmarkCount).toBe(0);
+    expect(remove.body.session.registeredAttendees).toBeUndefined();
   });
 
   test('exhibitor cannot un-bookmark (403)', async () => {

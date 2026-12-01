@@ -6,6 +6,7 @@ const router = express.Router();
 const {
   submitFeedback,
   getAllFeedbacks,
+  getMyFeedback,
   replyFeedback,
 } = require('../controllers/feedbackController');
 
@@ -32,6 +33,9 @@ router.get(
   authorizeRoles('admin'),
   getAllFeedbacks
 );
+
+// My own feedback + admin replies (any logged-in user)
+router.get('/mine', protect, getMyFeedback);
 
 // Reply to user feedback (Admin only)
 router.patch(

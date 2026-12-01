@@ -4,7 +4,7 @@ const Booth = require('../models/Booth');
 const User = require('../models/User');
 const Session = require('../models/Session');
 const Feedback = require('../models/Feedback');
-const { escapeRegex, rejectMissing, sendError } = require('../utils/validate');
+const { escapeRegex, rejectMissing, sendError, checkDateRange } = require('../utils/validate');
 
 // Create a new expo (Admin only)
 const createExpo = async (req, res) => {
@@ -22,6 +22,9 @@ const createExpo = async (req, res) => {
       'title', 'description', 'theme', 'location', 'startDate', 'endDate',
     ])) return;
 
+    const dateError = checkDateRange(startDate, endDate);
+    if (dateError) return res.status(400).json({ message: dateError });
+
     const expo = await Expo.create({
       title,
       description,
@@ -37,6 +40,12 @@ const createExpo = async (req, res) => {
     sendError(res, error);
   }
 };
+
+// Public expo data: send how many attendees registered, not who they are (privacy)
+const toPublicExpo = ({ registeredAttendees = [], ...expo }) => ({
+  ...expo,
+  attendeeCount: registeredAttendees.length,
+});
 
 // Get all expos with search and theme filters
 const getAllExpos = async (req, res) => {
@@ -61,12 +70,9 @@ const getAllExpos = async (req, res) => {
       };
     }
 
-    const expos = await Expo.find(query).populate(
-      'createdBy',
-      'name email'
-    );
+    const expos = await Expo.find(query).populate('createdBy', 'name').lean();
 
-    res.json(expos);
+    res.json(expos.map(toPublicExpo));
   } catch (error) {
     sendError(res, error);
   }
@@ -78,13 +84,13 @@ const EXPO_FIELDS = ['title', 'description', 'theme', 'location', 'startDate', '
 // Get one expo by its ID
 const getExpoById = async (req, res) => {
   try {
-    const expo = await Expo.findById(req.params.id).populate('createdBy', 'name email');
+    const expo = await Expo.findById(req.params.id).populate('createdBy', 'name').lean();
 
     if (!expo) {
       return res.status(404).json({ message: 'Expo not found' });
     }
 
-    res.json(expo);
+    res.json(toPublicExpo(expo));
   } catch (error) {
     sendError(res, error);
   }
@@ -102,6 +108,9 @@ const updateExpo = async (req, res) => {
     EXPO_FIELDS.forEach((field) => {
       if (req.body[field] !== undefined) expo[field] = req.body[field];
     });
+
+    const dateError = checkDateRange(expo.startDate, expo.endDate);
+    if (dateError) return res.status(400).json({ message: dateError });
 
     // save() runs the model's checks, so an empty title still gets a 400
     await expo.save();
@@ -152,6 +161,13 @@ const createBooth = async (req, res) => {
 
     if (rejectMissing(res, req.body, ['expo', 'boothNumber'])) return;
 
+    if (!(await Expo.exists({ _id: expo }))) {
+      return res.status(404).json({ message: 'Expo not found' });
+    }
+    if (await Booth.exists({ expo, boothNumber: String(boothNumber).trim() })) {
+      return res.status(400).json({ message: `Booth ${boothNumber} already exists in this expo` });
+    }
+
     const booth = await Booth.create({
       expo,
       boothNumber,
@@ -181,6 +197,17 @@ const getBoothsByExpo = async (req, res) => {
   }
 };
 
+// Size limits for what an exhibitor writes on a booth. Returns an error message or null.
+const MAX_PRODUCTS_TEXT = 500;
+const MAX_STAFF = 20;
+const checkBoothText = ({ productsShowcase, staff }) => {
+  if (productsShowcase !== undefined && String(productsShowcase).length > MAX_PRODUCTS_TEXT) {
+    return `Products text can be at most ${MAX_PRODUCTS_TEXT} characters`;
+  }
+  if (Array.isArray(staff) && staff.length > MAX_STAFF) return `You can add up to ${MAX_STAFF} staff members`;
+  return null;
+};
+
 // Submit a booth booking request (Exhibitor only)
 const requestBooth = async (req, res) => {
   try {
@@ -207,10 +234,19 @@ const requestBooth = async (req, res) => {
       });
     }
 
+    // No requests for an expo that is already over
+    const expo = await Expo.findById(booth.expo).select('endDate');
+    if (expo && expo.endDate < new Date().toISOString().slice(0, 10)) {
+      return res.status(400).json({ message: 'This expo has already ended' });
+    }
+
+    const textError = checkBoothText(req.body || {});
+    if (textError) return res.status(400).json({ message: textError });
+
     // Assign the exhibitor and submit the request
     booth.exhibitor = req.user._id;
     booth.status = 'pending';
-    booth.productsShowcase = req.body.productsShowcase || '';
+    booth.productsShowcase = req.body?.productsShowcase || '';
 
     await booth.save();
 
@@ -239,8 +275,12 @@ const approveBooth = async (req, res) => {
       return res.status(400).json({ message: 'This booth has no pending request' });
     }
 
-    // Update booth status
-    booth.status = req.body.status || 'booked';
+    // Approve → booked, reject → available. Nothing else is allowed.
+    const newStatus = req.body?.status || 'booked';
+    if (!['booked', 'available'].includes(newStatus)) {
+      return res.status(400).json({ message: 'Status must be booked (approve) or available (reject)' });
+    }
+    booth.status = newStatus;
 
     // Clear exhibitor details if the request is rejected
     if (booth.status === 'available') clearBooth(booth);
@@ -281,6 +321,12 @@ const updateBooth = async (req, res) => {
       if (req.body[field] !== undefined) booth[field] = req.body[field];
     });
 
+    if (req.body.boothNumber !== undefined && await Booth.exists({
+      _id: { $ne: booth._id }, expo: booth.expo, boothNumber: String(req.body.boothNumber).trim(),
+    })) {
+      return res.status(400).json({ message: `Booth ${req.body.boothNumber} already exists in this expo` });
+    }
+
     const { exhibitor: exhibitorId, status } = req.body;
 
     // Refuse mixed-up requests instead of quietly picking one meaning
@@ -298,6 +344,9 @@ const updateBooth = async (req, res) => {
 
       if (!exhibitor || exhibitor.role !== 'exhibitor') {
         return res.status(400).json({ message: 'Exhibitor not found' });
+      }
+      if (!exhibitor.isApproved || !exhibitor.isActive) {
+        return res.status(400).json({ message: 'Approve this exhibitor before giving them a booth' });
       }
 
       // New owner: don't keep the old company's products and staff
@@ -360,6 +409,9 @@ const updateBoothDetails = async (req, res) => {
       return res.status(400).json({ message: 'staff must be a list' });
     }
 
+    const textError = checkBoothText(req.body);
+    if (textError) return res.status(400).json({ message: textError });
+
     if (productsShowcase !== undefined) booth.productsShowcase = productsShowcase;
     if (staff !== undefined) booth.staff = staff;
 
@@ -403,6 +455,36 @@ const addBoothView = async (req, res) => {
   }
 };
 
+// Exhibitor fields anyone may see. Never the password, pass ID,
+// interests or account flags.
+const PUBLIC_EXHIBITOR_FIELDS =
+  'name email companyName companyCategory description phone website logoUrl documents products';
+
+// Public profile of one approved exhibitor + the booths they have booked
+const getExhibitorById = async (req, res) => {
+  try {
+    const exhibitor = await User.findOne({
+      _id: req.params.id,
+      role: 'exhibitor',
+      isApproved: true,
+      isActive: true,
+    }).select(PUBLIC_EXHIBITOR_FIELDS);
+
+    if (!exhibitor) {
+      return res.status(404).json({ message: 'Exhibitor not found' });
+    }
+
+    // Only booked booths: a pending request is not public yet
+    const booths = await Booth.find({ exhibitor: exhibitor._id, status: 'booked' })
+      .select('boothNumber floorSection size productsShowcase staff expo')
+      .populate('expo', 'title location startDate endDate');
+
+    res.json({ exhibitor, booths });
+  } catch (error) {
+    sendError(res, error);
+  }
+};
+
 // Search approved exhibitors by company name or category
 const searchExhibitors = async (req, res) => {
   try {
@@ -411,6 +493,7 @@ const searchExhibitors = async (req, res) => {
     const query = {
       role: 'exhibitor',
       isApproved: true,
+      isActive: true,
     };
 
     // Search by company name, category, or exhibitor name
@@ -437,7 +520,7 @@ const searchExhibitors = async (req, res) => {
       ];
     }
 
-    const exhibitors = await User.find(query).select('-password');
+    const exhibitors = await User.find(query).select(PUBLIC_EXHIBITOR_FIELDS);
 
     res.json(exhibitors);
   } catch (error) {
@@ -461,5 +544,6 @@ module.exports = {
   updateBoothDetails,
   getMyBooths,
   addBoothView,
+  getExhibitorById,
   searchExhibitors,
 };

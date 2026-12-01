@@ -8,10 +8,7 @@ dotenv.config();
 const app = express();
 
 // Only our frontend may call the API. CLIENT_URL can list several, comma-separated.
-const allowedOrigins = (process.env.CLIENT_URL || '')
-  .split(',')
-  .map((url) => url.trim().replace(/\/$/, ''))
-  .filter(Boolean);
+const allowedOrigins = require('./utils/clientUrl').allowedOrigins();
 
 if (allowedOrigins.length === 0) {
   console.warn('⚠️  CLIENT_URL is not set: the browser will block every request from the frontend (CORS).');
@@ -49,6 +46,9 @@ app.use('/api/users', require('./routes/userRoutes'));
 app.use('/api', require('./routes/expoBoothRoutes'));
 app.use('/api', require('./routes/sessionAttendeeRoutes'));
 app.use('/api/feedback', require('./routes/feedbackRoutes'));
+app.use('/api/upload', require('./routes/uploadRoutes'));
+app.use('/api/messages', require('./routes/messageRoutes'));
+app.use('/api/admin', require('./routes/adminRoutes'));
 
 app.get('/', (req, res) => {
   res.send('🚀 EventSphere Management API is running...');

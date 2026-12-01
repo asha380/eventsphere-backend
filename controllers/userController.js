@@ -3,12 +3,35 @@ const User = require('../models/User');
 const { sendError } = require('../utils/validate');
 
 
-// Update user profile and interests
+// Fields every user may change on their own profile
+const USER_FIELDS = ['name', 'interests'];
+
+// Extra fields only exhibitors may change (company profile)
+const EXHIBITOR_FIELDS = [
+    'companyName', 'companyCategory', 'description', 'phone',
+    'website', 'logoUrl', 'documents', 'products'
+];
+
+const LIST_FIELDS = ['interests', 'documents', 'products'];
+
+// User object that is safe to send back (no password hash)
+// Fields that must never leave the server
+const SECRET_FIELDS = '-password -resetTokenHash -resetTokenExpires';
+
+const toSafeUser = (user) => {
+    const safeUser = user.toObject();
+    delete safeUser.password;
+    delete safeUser.resetTokenHash;
+    delete safeUser.resetTokenExpires;
+    return safeUser;
+};
+
+
+// Update the logged-in user's profile. Only the fields sent are changed.
 // Route: PUT /api/users/profile
 exports.updateProfile = async (req, res) => {
     try {
 
-        // Find the logged-in user
         const user = await User.findById(req.user._id);
 
         if (!user) {
@@ -17,23 +40,29 @@ exports.updateProfile = async (req, res) => {
             });
         }
 
-        // Update user information
-        user.name = req.body.name || user.name;
-        user.interests = req.body.interests || user.interests;
-        user.companyName = req.body.companyName || user.companyName;
-        user.companyCategory = req.body.companyCategory || user.companyCategory;
+        const allowed = user.role === 'exhibitor'
+            ? [...USER_FIELDS, ...EXHIBITOR_FIELDS]
+            : USER_FIELDS;
 
-        // Save updated profile
+        for (const field of LIST_FIELDS) {
+            if (req.body[field] !== undefined && !Array.isArray(req.body[field])) {
+                return res.status(400).json({ message: `${field} must be a list` });
+            }
+        }
+
+        if (Array.isArray(req.body.documents) && req.body.documents.length > 10) {
+            return res.status(400).json({ message: 'You can add up to 10 documents' });
+        }
+
+        // Fields not in the list (role, email, isApproved...) are ignored
+        allowed.forEach((field) => {
+            if (req.body[field] !== undefined) user[field] = req.body[field];
+        });
+
+        // save() runs the model's checks (bad website, phone, links → 400)
         const updatedUser = await user.save();
 
-        res.json({
-            _id: updatedUser._id,
-            name: updatedUser.name,
-            email: updatedUser.email,
-            role: updatedUser.role,
-            digitalPassId: updatedUser.digitalPassId,
-            interests: updatedUser.interests
-        });
+        res.json(toSafeUser(updatedUser));
 
     } catch (error) {
         sendError(res, error);
@@ -46,9 +75,18 @@ exports.updateProfile = async (req, res) => {
 exports.getAllUsers = async (req, res) => {
     try {
 
-        // Get users without their passwords
-        const users = await User.find()
-            .select('-password')
+        // Optional filter: /api/users?role=exhibitor
+        const query = {};
+        if (req.query.role) {
+            if (!['admin', 'exhibitor', 'attendee'].includes(req.query.role)) {
+                return res.status(400).json({ message: 'Unknown role' });
+            }
+            query.role = req.query.role;
+        }
+
+        // Get users without passwords or reset tokens
+        const users = await User.find(query)
+            .select(SECRET_FIELDS)
             .sort({ createdAt: -1 });
 
         res.json(users);
@@ -73,6 +111,11 @@ exports.updateUserStatus = async (req, res) => {
             });
         }
 
+        // Admin accounts are not changed here (stops an admin locking themselves out)
+        if (user.role === 'admin') {
+            return res.status(400).json({ message: 'Admin accounts cannot be changed here' });
+        }
+
         // Update approval status if provided
         if (req.body.isApproved !== undefined) {
             user.isApproved = req.body.isApproved;
@@ -86,13 +129,9 @@ exports.updateUserStatus = async (req, res) => {
         // Save changes in database
         await user.save();
 
-        // Never send the password hash back
-        const safeUser = user.toObject();
-        delete safeUser.password;
-
         res.json({
             message: 'User status updated successfully',
-            user: safeUser
+            user: toSafeUser(user)
         });
 
     } catch (error) {

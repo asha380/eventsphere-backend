@@ -52,6 +52,63 @@ const userSchema = new mongoose.Schema({
         default: ''
     },
 
+    // Exhibitor profile (shown on the public exhibitor page)
+    description: {
+        type: String,
+        default: '',
+        trim: true,
+        maxlength: [2000, 'Description can be at most 2000 characters']
+    },
+
+    phone: {
+        type: String,
+        default: '',
+        trim: true,
+        match: [/^[0-9+\-() ]{0,20}$/, 'Please enter a valid phone number']
+    },
+
+    // Only http(s) links, so a "javascript:" link can't run code when clicked
+    website: {
+        type: String,
+        default: '',
+        trim: true,
+        match: [/^(https?:\/\/\S+)?$/, 'Website must start with http:// or https://']
+    },
+
+    // Cloudinary links from POST /api/upload
+    logoUrl: {
+        type: String,
+        default: '',
+        match: [/^(https:\/\/\S+)?$/, 'Logo link must start with https://']
+    },
+
+    documents: [{
+        _id: false,
+        name: { type: String, required: [true, 'Document name is required'], trim: true },
+        url: {
+            type: String,
+            required: [true, 'Document link is required'],
+            match: [/^https:\/\/\S+$/, 'Document link must start with https://']
+        }
+    }],
+
+    products: [{
+        type: String,
+        trim: true
+    }],
+
+    // Forgot password: only the HASH of the emailed token is saved, like a password.
+    // select: false = never loaded (or sent back) unless we ask for it.
+    resetTokenHash: {
+        type: String,
+        select: false
+    },
+
+    resetTokenExpires: {
+        type: Date,
+        select: false
+    },
+
     // Admin can approve or reject exhibitors
     isApproved: {
         type: Boolean,
