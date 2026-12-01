@@ -77,6 +77,33 @@ describe('PUT /api/users/profile', () => {
     expect(b.status).toBe(400);
   });
 
+  test('31 products, or a product name over 100 chars → 400 (T19)', async () => {
+    const many = Array.from({ length: 31 }, (_, i) => `Product ${i}`);
+    const a = await request(app).put('/api/users/profile').set(exhibitor.auth).send({ products: many });
+    const b = await request(app).put('/api/users/profile').set(exhibitor.auth).send({ products: ['x'.repeat(101)] });
+
+    expect(a.status).toBe(400);
+    expect(a.body.message).toBe('You can add up to 30 products');
+    expect(b.status).toBe(400);
+  });
+
+  test('company name over 100 chars → 400 with a clean message (T19)', async () => {
+    const res = await request(app)
+      .put('/api/users/profile').set(exhibitor.auth).send({ companyName: 'x'.repeat(101) });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('Company name can be at most 100 characters');
+  });
+
+  test('saved profile comes back from GET /auth/me (T19)', async () => {
+    await request(app).put('/api/users/profile').set(exhibitor.auth).send(profile);
+    const res = await request(app).get('/api/auth/me').set(exhibitor.auth);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject(profile);
+    expect(res.body.password).toBeUndefined();
+  });
+
   test('no token → 401', async () => {
     const res = await request(app).put('/api/users/profile').send(profile);
     expect(res.status).toBe(401);

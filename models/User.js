@@ -44,12 +44,16 @@ const userSchema = new mongoose.Schema({
     // Save exhibitor company information
     companyName: {
         type: String,
-        default: ''
+        default: '',
+        trim: true,
+        maxlength: [100, 'Company name can be at most 100 characters']
     },
 
     companyCategory: {
         type: String,
-        default: ''
+        default: '',
+        trim: true,
+        maxlength: [100, 'Category can be at most 100 characters']
     },
 
     // Exhibitor profile (shown on the public exhibitor page)
@@ -92,10 +96,15 @@ const userSchema = new mongoose.Schema({
         }
     }],
 
-    products: [{
-        type: String,
-        trim: true
-    }],
+    // Product names only (shown in the exhibitor directory)
+    products: {
+        type: [{
+            type: String,
+            trim: true,
+            maxlength: [100, 'A product name can be at most 100 characters']
+        }],
+        validate: [(list) => list.length <= 30, 'You can add up to 30 products']
+    },
 
     // Forgot password: only the HASH of the emailed token is saved, like a password.
     // select: false = never loaded (or sent back) unless we ask for it.

@@ -23,7 +23,10 @@ const rejectMissing = (res, body, fields) => {
 // Bad input (Mongoose validation, bad ObjectId) gets 400; anything else gets 500.
 const sendError = (res, error) => {
   if (error.name === 'ValidationError' || error.name === 'CastError') {
-    return res.status(400).json({ message: error.message });
+    // Show only the first field's message ("Website must start with...")
+    // instead of "User validation failed: website: Website must start with..."
+    const first = Object.values(error.errors || {})[0];
+    return res.status(400).json({ message: first?.message || error.message });
   }
   console.error(error);
   res.status(500).json({ message: 'Server error' });
